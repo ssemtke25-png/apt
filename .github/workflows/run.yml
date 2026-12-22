@@ -1,0 +1,51 @@
+name: 실거래 모으기
+# 내땅 보이소의 아파트 실거래 자료 (매매 · 전월세 · 단지 정보 · 단지 필지)
+#   프로그램은 survey-guide 저장소의 scripts 를 그대로 가져다 씀 → 고칠 일이 있으면 거기만 고치면 됨
+#   자료는 이 저장소의 gh-pages 가지에 한 벌만 → https://ssemtke25-png.github.io/apt/
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: '무엇을 모을까요 (처음 한 번은 아무거나 : 옛 자료를 옮겨 옴)'
+        type: choice
+        options: ['매매', '전월세', '단지 정보', '단지 필지']
+        default: '매매'
+  schedule:                 # 한국시간
+    - cron: '37 22 * * *'   # 매매 아침 7시 37분
+    - cron: '7 0 * * *'     # 매매 아침 9시 7분 (이어 받기)
+    - cron: '17 1 * * *'    # 전월세 아침 10시 17분
+    - cron: '23 20 * * *'   # 단지 정보 새벽 5시 23분
+    - cron: '37 16 * * *'   # 단지 필지 새벽 1시 37분
+permissions:
+  contents: write
+  actions: write
+concurrency:                # 같은 일끼리만 줄을 섬
+  group: ${{ github.event.schedule == '37 22 * * *' && '매매' || github.event.schedule == '7 0 * * *' && '매매' || github.event.schedule == '17 1 * * *' && '전월세' || github.event.schedule == '23 20 * * *' && '단지 정보' || github.event.schedule == '37 16 * * *' && '단지 필지' || github.event.inputs.what }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: 프로그램 가져오기
+        uses: actions/checkout@v4
+        with:
+          repository: ssemtke25-png/survey-guide
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/*.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 모아서 올리기
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          WHAT: ${{ github.event.inputs.what }}
+          CRON: ${{ github.event.schedule }}
+        run: python scripts/apt_run.py
